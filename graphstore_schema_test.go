@@ -115,15 +115,17 @@ func TestGraphStoreVersionIsReadOnly(t *testing.T) {
 
 func TestGraphStoreOrderedLabels(t *testing.T) {
 	var base GraphStoreBaseSchema
-	require.NoError(t, json.Unmarshal([]byte(`{"cmsMode":true,"timeStateEnable":true,"graphLayouts":[{"name":"vertex","label":["domain","type"],"id":"id"},{"name":"edge","label":"relation","source":{"label":"old_src","id":"sid"},"target":{"label":["dst_domain","dst_type"],"id":"tid"}}]}`), &base))
+	require.NoError(t, json.Unmarshal([]byte(`{"cmsMode":true,"timeStateEnable":true,"graphLayouts":[{"name":"vertex","label":["domain","type"],"id":"id"},{"name":"edge","label":"relation","source":{"label":["src_domain","src_type"],"id":"sid"},"target":{"label":["dst_domain","dst_type"],"id":"tid"}}]}`), &base))
 	require.True(t, base.CMSMode)
 	require.True(t, base.TimeStateEnable)
-	require.Equal(t, []string{"domain", "type"}, base.VertexLayout.LabelFields())
-	require.Equal(t, []string{"old_src"}, base.EdgeLayout.Source.LabelFields())
-	require.Equal(t, []string{"dst_domain", "dst_type"}, base.EdgeLayout.Target.LabelFields())
+	require.Equal(t, []string{"domain", "type"}, base.VertexLayout.Label)
+	require.Equal(t, []string{"src_domain", "src_type"}, base.EdgeLayout.Source.Label)
+	require.Equal(t, []string{"dst_domain", "dst_type"}, base.EdgeLayout.Target.Label)
 	require.Equal(t, "relation", base.EdgeLayout.Label)
-	require.Contains(t, graphStoreTestJSON(t, base), `"label":["old_src"]`)
+	require.Contains(t, graphStoreTestJSON(t, base), `"label":["src_domain","src_type"]`)
 	require.Error(t, json.Unmarshal([]byte(`{"label":["type",1]}`), &GraphStoreVertexLayout{}))
+	require.Error(t, json.Unmarshal([]byte(`{"label":"type","id":"id"}`), &GraphStoreVertexLayout{}))
+	require.Error(t, json.Unmarshal([]byte(`{"label":"type","id":"id"}`), &GraphStoreEndpoint{}))
 
 	var collection GraphStoreCollectionSchema
 	require.NoError(t, json.Unmarshal([]byte(`{"graphLayout":"edge","graph":{"label":"contains","sourceLabel":["infra","host"],"targetLabel":["app","pod"]}}`), &collection))

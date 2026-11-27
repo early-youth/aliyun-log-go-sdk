@@ -86,10 +86,10 @@ func (s sample) run() (err error) {
 	// TTL 必须为正数；vl/vid 等是字段名，person/knows 才是数据中的标签值。
 	base := sls.GraphStoreBaseSchema{
 		TTLSeconds:   86400,
-		VertexLayout: sls.GraphStoreVertexLayout{Label: "vl", ID: "vid"},
+		VertexLayout: sls.GraphStoreVertexLayout{Label: []string{"vl"}, ID: "vid"},
 		EdgeLayout: sls.GraphStoreEdgeLayout{Label: "el",
-			Source: sls.GraphStoreEndpoint{Label: "sl", ID: "sid"},
-			Target: sls.GraphStoreEndpoint{Label: "tl", ID: "tid"}},
+			Source: sls.GraphStoreEndpoint{Label: []string{"sl"}, ID: "sid"},
+			Target: sls.GraphStoreEndpoint{Label: []string{"tl"}, ID: "tid"}},
 	}
 	if err = s.client.CreateGraphStore(s.project, &sls.CreateGraphStoreRequest{StoreName: s.store, ShardCount: 1, BaseSchema: base}); err != nil {
 		return err

@@ -81,9 +81,9 @@ func TestGraphStoreManagementRequests(t *testing.T) {
 			cms, timeState := true, false
 			cmsBase := graphStoreTestBase()
 			cmsBase.CMSMode, cmsBase.TimeStateEnable, cmsBase.Version = true, true, 2
-			cmsBase.VertexLayout.LabelComponents = []string{"domain", "type"}
-			cmsBase.EdgeLayout.Source.LabelComponents = []string{"src_domain", "src_type"}
-			cmsBase.EdgeLayout.Target.LabelComponents = []string{"dst_domain", "dst_type"}
+			cmsBase.VertexLayout.Label = []string{"domain", "type"}
+			cmsBase.EdgeLayout.Source.Label = []string{"src_domain", "src_type"}
+			cmsBase.EdgeLayout.Target.Label = []string{"dst_domain", "dst_type"}
 			require.NoError(t, client.CreateGraphStore("project", &CreateGraphStoreRequest{
 				StoreName: "cms", ShardCount: 2, BaseSchema: cmsBase, CMSMode: &cms, TimeStateEnable: &timeState,
 			}))
@@ -324,8 +324,8 @@ func TestGraphStoreErrorsAndTokenRefresh(t *testing.T) {
 
 func graphStoreTestBase() GraphStoreBaseSchema {
 	return GraphStoreBaseSchema{TTLSeconds: math.MaxInt64,
-		VertexLayout: GraphStoreVertexLayout{Label: "vlabel", ID: "vid"},
-		EdgeLayout:   GraphStoreEdgeLayout{Label: "elabel", Source: GraphStoreEndpoint{Label: "sl", ID: "sid"}, Target: GraphStoreEndpoint{Label: "tl", ID: "tid"}}}
+		VertexLayout: GraphStoreVertexLayout{Label: []string{"vlabel"}, ID: "vid"},
+		EdgeLayout:   GraphStoreEdgeLayout{Label: "elabel", Source: GraphStoreEndpoint{Label: []string{"sl"}, ID: "sid"}, Target: GraphStoreEndpoint{Label: []string{"tl"}, ID: "tid"}}}
 }
 
 func graphStoreTestCollection(name string) *GraphStoreCollectionSchema {

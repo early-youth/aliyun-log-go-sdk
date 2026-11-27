@@ -10,10 +10,10 @@ func configureGraphStore(client sls.ClientInterface, project, store string) erro
     full := &sls.GraphStoreFullTextIndex{Token: " ,", CaseSensitive: false, Chn: false}
     base := sls.GraphStoreBaseSchema{
         TTLSeconds: 86400, IndexEnable: true, FullTextIndex: full,
-        VertexLayout: sls.GraphStoreVertexLayout{Label: "vl", ID: "vid"},
+        VertexLayout: sls.GraphStoreVertexLayout{Label: []string{"vl"}, ID: "vid"},
         EdgeLayout: sls.GraphStoreEdgeLayout{Label: "el",
-            Source: sls.GraphStoreEndpoint{Label: "sl", ID: "sid"},
-            Target: sls.GraphStoreEndpoint{Label: "tl", ID: "tid"}},
+            Source: sls.GraphStoreEndpoint{Label: []string{"sl"}, ID: "sid"},
+            Target: sls.GraphStoreEndpoint{Label: []string{"tl"}, ID: "tid"}},
     }
     if err := client.CreateGraphStore(project, &sls.CreateGraphStoreRequest{
         StoreName: store, ShardCount: 2, BaseSchema: base,
@@ -102,10 +102,9 @@ values. The SDK sends these as `x-graphstore-cms-mode` and `x-graphstore-time-st
 request headers. Nil uses the service default. BaseSchema reports `CMSMode`, `TimeStateEnable`
 and `Version` in Get responses. The create body omits these read-only fields.
 
-Vertex and endpoint `LabelComponents` are ordered field names. The existing scalar `Label`
-works as shorthand for one component and encodes as a singleton JSON array. Ordinary stores
-use one component. CMS vertices and endpoints use two components, such as
-`[]string{"__domain__", "__entity_type__"}`. The edge relation label remains a single string.
+Vertex and endpoint `Label` fields are ordered `[]string` values. Ordinary stores use one
+component. CMS vertices and endpoints use two components, such as
+`[]string{"__domain__", "__entity_type__"}`. The edge relation label is a string.
 Set one `CollectionKeyValues` entry per label component, including each endpoint component.
 
 Get and List expose effective collection labels through `GraphStoreCollectionSchema.Graph`.
