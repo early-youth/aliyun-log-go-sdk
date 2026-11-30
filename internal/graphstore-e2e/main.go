@@ -34,8 +34,6 @@ type invocation struct {
 	PageSize             int             `json:"page_size"`
 	PageToken            string          `json:"page_token"`
 	CollectionSchemaName string          `json:"collection_schema_name"`
-	ShardID              int32           `json:"shard_id"`
-	SplitHash            *string         `json:"split_hash"`
 	RequestBase64        string          `json:"request_base64"`
 	Compression          string          `json:"compression"`
 	Query                string          `json:"query"`
@@ -179,8 +177,6 @@ func invoke(p invocation, client sls.ClientInterface, transport *http.Transport)
 		result, err = client.ListGraphStores(p.Project, &sls.ListGraphStoresRequest{Offset: p.Offset, Size: p.Size})
 	case "DeleteGraphStore":
 		err = client.DeleteGraphStore(p.Project, p.StoreName)
-	case "SplitGraphStoreShard":
-		err = client.SplitGraphStoreShard(p.Project, p.StoreName, p.ShardID, p.SplitHash)
 	case "GetGraphStoreBaseSchema":
 		result, err = client.GetGraphStoreBaseSchema(p.Project, p.StoreName)
 	case "UpdateGraphStoreBaseSchema":

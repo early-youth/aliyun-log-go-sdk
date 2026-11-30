@@ -98,16 +98,6 @@ func (c *TokenAutoUpdateClient) DeleteGraphStore(project, graphStore string) (er
 	return
 }
 
-func (c *TokenAutoUpdateClient) SplitGraphStoreShard(project, graphStore string, shardID int32, splitHash *string) (err error) {
-	for i := 0; i < c.maxTryTimes; i++ {
-		err = c.logClient.SplitGraphStoreShard(project, graphStore, shardID, splitHash)
-		if !c.processError(err) {
-			return
-		}
-	}
-	return
-}
-
 func (c *TokenAutoUpdateClient) GetGraphStoreBaseSchema(project, graphStore string) (result *GetGraphStoreBaseSchemaResponse, err error) {
 	for i := 0; i < c.maxTryTimes; i++ {
 		result, err = c.logClient.GetGraphStoreBaseSchema(project, graphStore)

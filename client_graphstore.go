@@ -206,25 +206,6 @@ func (c *Client) DeleteGraphStore(project, graphStore string) error {
 	return c.graphStoreRequest(project, http.MethodDelete, uri, nil, nil, nil)
 }
 
-// SplitGraphStoreShard omits splitHash when nil; explicit values must be interior 128-bit range keys.
-func (c *Client) SplitGraphStoreShard(project, graphStore string, shardID int32, splitHash *string) error {
-	uri, err := graphStorePath(graphStore)
-	if err != nil {
-		return err
-	}
-	var body interface{}
-	if splitHash != nil {
-		if !validGraphStoreRangeKey(*splitHash) || *splitHash == strings.Repeat("0", 32) || *splitHash == strings.Repeat("f", 32) {
-			return fmt.Errorf("splitHash must be 32 lowercase hex digits strictly inside the hash space")
-		}
-		body = struct {
-			SplitHash string `json:"splitHash"`
-		}{*splitHash}
-	}
-	return c.graphStoreRequest(project, http.MethodPost,
-		uri+"/shards/"+strconv.FormatInt(int64(shardID), 10)+"/split", nil, body, nil)
-}
-
 func (c *Client) GetGraphStoreBaseSchema(project, graphStore string) (*GetGraphStoreBaseSchemaResponse, error) {
 	uri, err := graphStorePath(graphStore)
 	if err != nil {

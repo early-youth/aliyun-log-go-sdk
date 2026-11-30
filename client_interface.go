@@ -85,7 +85,6 @@ type ClientInterface interface {
 	GetGraphStore(project, graphStore string) (*GetGraphStoreResponse, error)
 	ListGraphStores(project string, req *ListGraphStoresRequest) (*ListGraphStoresResponse, error)
 	DeleteGraphStore(project, graphStore string) error
-	SplitGraphStoreShard(project, graphStore string, shardID int32, splitHash *string) error
 	GetGraphStoreBaseSchema(project, graphStore string) (*GetGraphStoreBaseSchemaResponse, error)
 	UpdateGraphStoreBaseSchema(project, graphStore string, schema *GraphStoreBaseSchemaUpdate) error
 	CreateGraphStoreCollectionSchema(project, graphStore string, schema *GraphStoreCollectionSchema) error

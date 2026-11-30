@@ -3,7 +3,6 @@ package sls
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -96,16 +95,6 @@ func TestGraphStoreManagementRequests(t *testing.T) {
 			require.Contains(t, string(requestBody), `"label":["domain","type"]`)
 			require.Contains(t, string(requestBody), `"label":["src_domain","src_type"]`)
 			require.Contains(t, string(requestBody), `"label":["dst_domain","dst_type"]`)
-			maxHash := "fffffffffffffffffffffffffffffffe"
-			for _, hash := range []*string{nil, &maxHash} {
-				require.NoError(t, client.SplitGraphStoreShard("project", "store", 3, hash))
-				check(http.MethodPost, "/graphstore/store/shards/3/split")
-				if hash == nil {
-					require.Empty(t, requestBody)
-				} else {
-					require.Equal(t, fmt.Sprintf(`{"splitHash":%q}`, *hash), string(requestBody))
-				}
-			}
 			require.NoError(t, client.UpdateGraphStoreBaseSchema("project", "store", &GraphStoreBaseSchemaUpdate{
 				TTLSeconds: math.MaxInt64, IndexEnable: false,
 				GraphLayouts: []GraphStoreGraphLayoutUpdate{
@@ -402,13 +391,6 @@ func TestGraphStoreShardRangeContract(t *testing.T) {
 		valid["inclusiveBeginKey"] = invalid
 		require.Error(t, decode(valid))
 	}
-	client := CreateNormalInterface("example.com", "key", "secret", "")
-	transport := testutil.NewMockTransport()
-	client.SetHTTPClient(&http.Client{Transport: transport})
-	for _, invalid := range []string{"", "0", strings.Repeat("0", 32), strings.Repeat("f", 32), strings.Repeat("A", 32)} {
-		require.Error(t, client.SplitGraphStoreShard("project", "store", 0, &invalid))
-	}
-	require.Equal(t, 0, transport.GetTotalCallCount())
 	b, err := json.Marshal(GetGraphStoreBaseSchemaResponse{})
 	require.NoError(t, err)
 	require.NotContains(t, string(b), "storeId")
