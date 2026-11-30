@@ -47,7 +47,11 @@ type GraphStore struct {
 }
 
 type GraphStoreShardInfo struct {
-	ShardID int32 `json:"shardId"`
+	ShardID           int32  `json:"shardId"`
+	Status            string `json:"status"`
+	InclusiveBeginKey string `json:"inclusiveBeginKey"`
+	ExclusiveEndKey   string `json:"exclusiveEndKey"`
+	CreateTime        int64  `json:"createTime"`
 }
 
 type GetGraphStoreResponse struct {
@@ -64,7 +68,6 @@ type ListGraphStoresResponse struct {
 type GetGraphStoreBaseSchemaResponse struct {
 	ProjectID  int32                `json:"projectId"`
 	StoreName  string               `json:"storeName"`
-	StoreID    int64                `json:"storeId"`
 	BaseSchema GraphStoreBaseSchema `json:"baseSchema"`
 }
 
@@ -203,16 +206,19 @@ func (c *Client) DeleteGraphStore(project, graphStore string) error {
 	return c.graphStoreRequest(project, http.MethodDelete, uri, nil, nil, nil)
 }
 
-// SplitGraphStoreShard distinguishes nil (server-selected split) from an explicit zero hash.
-func (c *Client) SplitGraphStoreShard(project, graphStore string, shardID int32, splitHash *uint64) error {
+// SplitGraphStoreShard omits splitHash when nil; explicit values must be interior 128-bit range keys.
+func (c *Client) SplitGraphStoreShard(project, graphStore string, shardID int32, splitHash *string) error {
 	uri, err := graphStorePath(graphStore)
 	if err != nil {
 		return err
 	}
 	var body interface{}
 	if splitHash != nil {
+		if !validGraphStoreRangeKey(*splitHash) || *splitHash == strings.Repeat("0", 32) || *splitHash == strings.Repeat("f", 32) {
+			return fmt.Errorf("splitHash must be 32 lowercase hex digits strictly inside the hash space")
+		}
 		body = struct {
-			SplitHash uint64 `json:"splitHash"`
+			SplitHash string `json:"splitHash"`
 		}{*splitHash}
 	}
 	return c.graphStoreRequest(project, http.MethodPost,
@@ -329,21 +335,32 @@ func (c *Client) DeleteGraphStoreCollectionSchema(project, graphStore string, co
 		uri+"/collectionschemas/"+collectionSchemaName, nil, nil, nil)
 }
 
+func validGraphStoreRangeKey(key string) bool {
+	return len(key) == 32 && strings.IndexFunc(key, func(c rune) bool {
+		return !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')
+	}) < 0
+}
+
 func (r *GraphStoreShardInfo) UnmarshalJSON(data []byte) error {
-	type plain GraphStoreShardInfo
-	var candidate GraphStoreShardInfo
-	value := struct {
-		*plain
-		ShardID *int32 `json:"shardId"`
-	}{plain: (*plain)(&candidate)}
+	var value struct {
+		ShardID           *int32  `json:"shardId"`
+		Status            *string `json:"status"`
+		InclusiveBeginKey *string `json:"inclusiveBeginKey"`
+		ExclusiveEndKey   *string `json:"exclusiveEndKey"`
+		CreateTime        *int64  `json:"createTime"`
+	}
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
-	if value.ShardID == nil {
+	if value.ShardID == nil || value.Status == nil || value.InclusiveBeginKey == nil || value.ExclusiveEndKey == nil || value.CreateTime == nil {
 		return fmt.Errorf("missing or null GraphStoreShardInfo field")
 	}
-	candidate.ShardID = *value.ShardID
-	*r = candidate
+	if (*value.Status != "readwrite" && *value.Status != "readonly") || *value.CreateTime < 0 ||
+		!validGraphStoreRangeKey(*value.InclusiveBeginKey) || !validGraphStoreRangeKey(*value.ExclusiveEndKey) ||
+		*value.InclusiveBeginKey >= *value.ExclusiveEndKey {
+		return fmt.Errorf("invalid GraphStoreShardInfo field")
+	}
+	*r = GraphStoreShardInfo{*value.ShardID, *value.Status, *value.InclusiveBeginKey, *value.ExclusiveEndKey, *value.CreateTime}
 	return nil
 }
 
@@ -400,17 +417,15 @@ func (r *GetGraphStoreBaseSchemaResponse) UnmarshalJSON(data []byte) error {
 		*plain
 		ProjectID *int32  `json:"projectId"`
 		StoreName *string `json:"storeName"`
-		StoreID   *int64  `json:"storeId"`
 	}{plain: (*plain)(&candidate)}
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
-	if value.ProjectID == nil || value.StoreName == nil || value.StoreID == nil {
+	if value.ProjectID == nil || value.StoreName == nil {
 		return fmt.Errorf("missing or null GetGraphStoreBaseSchemaResponse field")
 	}
 	candidate.ProjectID = *value.ProjectID
 	candidate.StoreName = *value.StoreName
-	candidate.StoreID = *value.StoreID
 	*r = candidate
 	return nil
 }

@@ -35,7 +35,7 @@ type invocation struct {
 	PageToken            string          `json:"page_token"`
 	CollectionSchemaName string          `json:"collection_schema_name"`
 	ShardID              int32           `json:"shard_id"`
-	SplitHash            *uint64         `json:"split_hash"`
+	SplitHash            *string         `json:"split_hash"`
 	RequestBase64        string          `json:"request_base64"`
 	Compression          string          `json:"compression"`
 	Query                string          `json:"query"`

@@ -90,8 +90,8 @@ The service owns configurable naming limits, the 1000 collection create quota an
 normalized CollectionSchema JSON array cap (BaseSchema excluded).
 
 Go optional nested objects/TTL use pointers. Optional key slices/maps use nil for omission;
-non-nil empty slices/maps encode as []/{}. StoreID is int64; SplitGraphStoreShard's *uint64
-separates omission from zero. ListGraphStores Offset/Size use *int; collection pageSize 0 omits it.
+non-nil empty slices/maps encode as []/{}. Store identity is internal; SplitGraphStoreShard's *string
+separates omission from an explicit canonical 128-bit hex boundary. ListGraphStores Offset/Size use *int; collection pageSize 0 omits it.
 Missing/null nextPageToken means no next page. GetGraphStore reads signed-int32 shards without
 rechecking their count, order or uniqueness. Ordinary response extensions are ignored.
 
@@ -236,3 +236,16 @@ Read `response.Meta` or `serviceError.Meta` (`json.RawMessage`); use `json.Decod
 
 BaseSchema `version` is read-only and assigned by Master (currently 1). Read responses and generic
 Schema JSON retain it; CreateGraphStore serialization omits it, and BaseSchema updates cannot set it.
+
+## 128-bit Shard ranges
+
+GetGraphStore returns all five Shard fields: shardId, status, inclusiveBeginKey,
+exclusiveEndKey and createTime. Boundaries are exactly 32 lowercase hex characters;
+createTime remains a nonnegative signed 64-bit Unix timestamp in seconds. Missing,
+null, wrong-type, uppercase, short or invalid range values produce the SDK's native
+bad-response error. Shard order and readonly history are preserved.
+Get/List/GetBaseSchema do not expose storeId; internal service identity is unchanged.
+Split accepts an optional string (C++ string overload, Go *string, Java String).
+An explicit splitHash must match [0-9a-f]{32}, excluding zero and all f; omitted values
+stay omitted. Online Split remains unsupported by the service.
+This contract requires rebuilding integration data and upgrading callers together.

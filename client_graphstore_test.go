@@ -96,14 +96,14 @@ func TestGraphStoreManagementRequests(t *testing.T) {
 			require.Contains(t, string(requestBody), `"label":["domain","type"]`)
 			require.Contains(t, string(requestBody), `"label":["src_domain","src_type"]`)
 			require.Contains(t, string(requestBody), `"label":["dst_domain","dst_type"]`)
-			maxHash := uint64(math.MaxUint64)
-			for _, hash := range []*uint64{nil, new(uint64), &maxHash} {
+			maxHash := "fffffffffffffffffffffffffffffffe"
+			for _, hash := range []*string{nil, &maxHash} {
 				require.NoError(t, client.SplitGraphStoreShard("project", "store", 3, hash))
 				check(http.MethodPost, "/graphstore/store/shards/3/split")
 				if hash == nil {
 					require.Empty(t, requestBody)
 				} else {
-					require.Equal(t, fmt.Sprintf(`{"splitHash":%d}`, *hash), string(requestBody))
+					require.Equal(t, fmt.Sprintf(`{"splitHash":%q}`, *hash), string(requestBody))
 				}
 			}
 			require.NoError(t, client.UpdateGraphStoreBaseSchema("project", "store", &GraphStoreBaseSchemaUpdate{
@@ -128,14 +128,18 @@ func TestGraphStoreManagementRequests(t *testing.T) {
 			require.NoError(t, client.DeleteGraphStore("project", "store"))
 			check(http.MethodDelete, "/graphstore/store")
 
-			responseBody = `{"projectId":2147483647,"storeName":"store","state":"READY","currentShardCount":2,"shards":[{"shardId":2},{"shardId":7}]}`
+			responseBody = `{"projectId":2147483647,"storeName":"store","state":"READY","currentShardCount":2,"shards":[{"shardId":2,"status":"readonly","inclusiveBeginKey":"00000000000000000000000000000001","exclusiveEndKey":"ffffffffffffffffffffffffffffffff","createTime":1795770429},{"shardId":7,"status":"readonly","inclusiveBeginKey":"00000000000000000000000000000001","exclusiveEndKey":"ffffffffffffffffffffffffffffffff","createTime":1795770429}]}`
 			store, err := client.GetGraphStore("project", "store")
 			require.NoError(t, err)
 			check(http.MethodGet, "/graphstore/store")
 			require.Equal(t, int32(math.MaxInt32), store.ProjectID)
 			require.Equal(t, int32(2), store.CurrentShardCount)
 			require.Equal(t, "READY", store.State)
-			require.Equal(t, []GraphStoreShardInfo{{ShardID: 2}, {ShardID: 7}}, store.Shards)
+			require.Len(t, store.Shards, 2)
+			require.Equal(t, int32(2), store.Shards[0].ShardID)
+			require.Equal(t, int32(7), store.Shards[1].ShardID)
+			require.Equal(t, "readonly", store.Shards[0].Status)
+			require.Equal(t, "00000000000000000000000000000001", store.Shards[0].InclusiveBeginKey)
 			responseBody = `{"projectId":2147483647,"storeName":"store","state":"READY","currentShardCount":2}`
 			responseBody = `{"stores":[` + responseBody + `],"count":1,"total":9223372036854775807}`
 			offset, size := 0, 1
@@ -149,11 +153,10 @@ func TestGraphStoreManagementRequests(t *testing.T) {
 			_, err = client.ListGraphStores("project", nil)
 			require.NoError(t, err)
 			require.Empty(t, captured.URL.RawQuery)
-			responseBody = `{"projectId":1,"storeName":"store","storeId":9223372036854775807,"baseSchema":` + graphStoreTestJSON(t, graphStoreTestBase()) + `}`
+			responseBody = `{"projectId":1,"storeName":"store","baseSchema":` + graphStoreTestJSON(t, graphStoreTestBase()) + `}`
 			base, err := client.GetGraphStoreBaseSchema("project", "store")
 			require.NoError(t, err)
 			check(http.MethodGet, "/graphstore/store/baseschema")
-			require.Equal(t, int64(math.MaxInt64), base.StoreID)
 			require.Equal(t, int64(math.MaxInt64), base.BaseSchema.TTLSeconds)
 			expected := graphStoreTestCollection("9223372036854775807")
 			expected.Graph = &GraphStoreCollectionGraph{Label: []string{"infra", "host"}}
@@ -213,9 +216,6 @@ func TestGraphStoreInputAndResponseValidation(t *testing.T) {
 			require.Error(t, json.Unmarshal([]byte(body), response))
 		}
 	}
-	for _, id := range []string{"null", "1.5", `"42"`, "9223372036854775808"} {
-		require.Error(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","storeId":`+id+`,"baseSchema":`+graphStoreTestJSON(t, graphStoreTestBase())+`}`), &GetGraphStoreBaseSchemaResponse{}))
-	}
 	for _, name := range []string{"1.5", "42", "[]", "{}"} {
 		schema := `{"description":"schema","graphLayout":"vertex","collectionKeyValues":[],"fields":[],"name":` + name + "}"
 		require.Error(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","collectionSchema":`+schema+"}"), &GetGraphStoreCollectionSchemaResponse{}))
@@ -224,13 +224,13 @@ func TestGraphStoreInputAndResponseValidation(t *testing.T) {
 	require.Error(t, json.Unmarshal([]byte(`{"stores":[{}],"count":1,"total":1}`), &ListGraphStoresResponse{}))
 	require.Error(t, json.Unmarshal([]byte(`{"stores":[],"count":-1,"total":0}`), &ListGraphStoresResponse{}))
 	for _, schema := range []string{"[]", `"{}"`, "1", "true", "{bad}"} {
-		require.Error(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","storeId":1,"baseSchema":`+schema+`}`), &GetGraphStoreBaseSchemaResponse{}))
+		require.Error(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","baseSchema":`+schema+`}`), &GetGraphStoreBaseSchemaResponse{}))
 	}
 	var base GetGraphStoreBaseSchemaResponse
-	require.NoError(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","storeId":1,"baseSchema":`+graphStoreTestJSON(t, graphStoreTestBase())+`}`), &base))
+	require.NoError(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","baseSchema":`+graphStoreTestJSON(t, graphStoreTestBase())+`}`), &base))
 	require.Equal(t, int64(math.MaxInt64), base.BaseSchema.TTLSeconds)
 	require.NoError(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","collectionSchemas":[],"nextPageToken":null}`), &ListGraphStoreCollectionSchemasResponse{}))
-	for _, shards := range []string{`[]`, `[{"shardId":2},{"shardId":1}]`, `[{"shardId":1},{"shardId":1}]`} {
+	for _, shards := range []string{`[]`, `[{"shardId":2,"status":"readonly","inclusiveBeginKey":"00000000000000000000000000000001","exclusiveEndKey":"ffffffffffffffffffffffffffffffff","createTime":1795770429},{"shardId":1,"status":"readonly","inclusiveBeginKey":"00000000000000000000000000000001","exclusiveEndKey":"ffffffffffffffffffffffffffffffff","createTime":1795770429}]`, `[{"shardId":1,"status":"readonly","inclusiveBeginKey":"00000000000000000000000000000001","exclusiveEndKey":"ffffffffffffffffffffffffffffffff","createTime":1795770429},{"shardId":1,"status":"readonly","inclusiveBeginKey":"00000000000000000000000000000001","exclusiveEndKey":"ffffffffffffffffffffffffffffffff","createTime":1795770429}]`} {
 		var result GetGraphStoreResponse
 		require.NoError(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","state":"READY","currentShardCount":42,"shards":`+shards+`,"diagnostic":true}`), &result))
 	}
@@ -382,4 +382,34 @@ func TestGraphStoreSchemaBusinessRulesReachService(t *testing.T) {
 		require.Equal(t, int32(400), serviceError.HTTPCode)
 	}
 	require.Equal(t, 3, transport.GetTotalCallCount())
+}
+
+func TestGraphStoreShardRangeContract(t *testing.T) {
+	valid := map[string]interface{}{"shardId": 3, "status": "readwrite", "inclusiveBeginKey": "80000000000000000000000000000001", "exclusiveEndKey": "ffffffffffffffffffffffffffffffff", "createTime": int64(9223372036854775807)}
+	decode := func(v map[string]interface{}) error {
+		b, _ := json.Marshal(v)
+		return json.Unmarshal(b, &GraphStoreShardInfo{})
+	}
+	require.NoError(t, decode(valid))
+	for key, original := range valid {
+		delete(valid, key)
+		require.Error(t, decode(valid))
+		valid[key] = nil
+		require.Error(t, decode(valid))
+		valid[key] = original
+	}
+	for _, invalid := range []interface{}{0, "", "0", strings.Repeat("F", 32), strings.Repeat("f", 33), strings.Repeat("f", 32)} {
+		valid["inclusiveBeginKey"] = invalid
+		require.Error(t, decode(valid))
+	}
+	client := CreateNormalInterface("example.com", "key", "secret", "")
+	transport := testutil.NewMockTransport()
+	client.SetHTTPClient(&http.Client{Transport: transport})
+	for _, invalid := range []string{"", "0", strings.Repeat("0", 32), strings.Repeat("f", 32), strings.Repeat("A", 32)} {
+		require.Error(t, client.SplitGraphStoreShard("project", "store", 0, &invalid))
+	}
+	require.Equal(t, 0, transport.GetTotalCallCount())
+	b, err := json.Marshal(GetGraphStoreBaseSchemaResponse{})
+	require.NoError(t, err)
+	require.NotContains(t, string(b), "storeId")
 }
