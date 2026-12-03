@@ -247,3 +247,7 @@ bad-response error. Shard order and readonly history are preserved.
 Get/List/GetBaseSchema do not expose storeId; internal service identity is unchanged.
 Online shard splitting is not exposed by the SDK.
 This contract requires rebuilding integration data and upgrading callers together.
+
+### Editing a CMS-managed GraphStore
+
+Management changes and writes of vertices or edges require `x-log-cms-edit: true` on an existing CMS store. On a dedicated `*Client`, set `InnerHeaders` to include `"x-log-cms-edit": "true"` before sending requests. V1 and V4 sign these headers. Reads and ordinary stores use the default client.

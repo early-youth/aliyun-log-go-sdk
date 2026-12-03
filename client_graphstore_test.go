@@ -395,3 +395,51 @@ func TestGraphStoreShardRangeContract(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(b), "storeId")
 }
+
+func TestGraphStoreCMSEditHeader(t *testing.T) {
+	const header = "x-log-cms-edit"
+	for _, version := range []AuthVersionType{AuthV1, AuthV4} {
+		c := CreateNormalInterfaceV2("http://example.com", NewStaticCredentialsProvider("key", "secret", "")).(*Client)
+		c.SetAuthVersion(version)
+		c.SetRegion("cn-test")
+		transport := testutil.NewMockTransport()
+		c.SetHTTPClient(&http.Client{Transport: transport})
+		for _, edit := range []bool{false, true} {
+			if edit {
+				c.InnerHeaders = map[string]string{header: "true"}
+			}
+			transport.RegisterNoResponder(func(req *http.Request) (*http.Response, error) {
+				if edit {
+					require.Equal(t, []string{"true"}, req.Header.Values(header))
+				} else {
+					require.Empty(t, req.Header.Values(header))
+				}
+				headers := map[string]string{HTTPHeaderHost: req.Host}
+				for k := range req.Header {
+					name := k
+					if lower := strings.ToLower(k); strings.HasPrefix(lower, "x-log-") || strings.HasPrefix(lower, "x-acs-") {
+						name = lower
+					}
+					headers[name] = req.Header.Get(k)
+				}
+				var body []byte
+				if req.Body != nil && req.ContentLength > 0 {
+					var err error
+					body, err = io.ReadAll(req.Body)
+					require.NoError(t, err)
+				}
+				var signer Signer = NewSignerV1("key", "secret")
+				if version == AuthV4 {
+					signer = NewSignerV4("key", "secret", "cn-test")
+				}
+				require.NoError(t, signer.Sign(req.Method, req.URL.RequestURI(), headers, body))
+				require.Equal(t, req.Header.Get("Authorization"), headers[HTTPHeaderAuthorization])
+				return httpmock.NewStringResponse(200, ""), nil
+			})
+			require.NoError(t, c.DeleteGraphStore("project", "store"))
+			logs := graphStoreTestGroup("vertex")
+			require.NoError(t, c.PostGraphStoreData("project", "store", &PostGraphStoreDataRequest{LogGroup: logs}))
+			require.NoError(t, c.BatchPostGraphStoreData("project", "store", &BatchPostGraphStoreDataRequest{LogGroups: []*LogGroup{logs}}))
+		}
+	}
+}
