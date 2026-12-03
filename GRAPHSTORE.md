@@ -99,7 +99,7 @@ rechecking their count, order or uniqueness. Ordinary response extensions are ig
 
 Set `CreateGraphStoreRequest.CMSMode` and `TimeStateEnable` to pointers to the desired boolean
 values. The SDK sends these as `x-graphstore-cms-mode` and `x-graphstore-time-state-enable`
-request headers. Nil uses the service default. BaseSchema reports `CMSMode`, `TimeStateEnable`
+request headers. Omit both to use the service default, or set both to the same boolean value. BaseSchema reports `CMSMode`, `TimeStateEnable`
 and `Version` in Get responses. The create body omits these read-only fields.
 
 Vertex and endpoint `Label` fields are ordered `[]string` values. Ordinary stores use one
@@ -130,6 +130,7 @@ rows, err := client.GetGraphStoreData(project, storeName, &sls.GetGraphStoreData
 Both write methods return an error. They support NONE, LZ4 (default), Zstd and GZIP (wire
 `deflate`). Each request must have nonempty LogGroups. Every record must have nonzero
 protobuf `Time` and exactly one `__layout__` Content with value `vertex` or `edge`.
+An explicit `__method__` is case-sensitive and accepts `Create`, `Update`, `Delete`, or `Revise`.
 Optional `__active_from__` and `__active_to__` must occur together as decimal uint32
 Unix seconds. Write requests are limited to 100,000 records and 10 MiB for both raw
 input and the HTTP body.

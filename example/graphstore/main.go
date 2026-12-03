@@ -199,9 +199,9 @@ func (s sample) run() (err error) {
 
 func (s sample) writeAndQuery() error {
 	if err := s.write(
-		event("vertex", "create", "vl", "person", "vid", aliceID, "name", "Alice", "age", "30"),
-		event("vertex", "create", "vl", "person", "vid", bobID, "name", "Bob", "age", "28"),
-		event("edge", "create", "sl", "person", "sid", aliceID, "el", "knows", "tl", "person", "tid", bobID, "weight", "1.0"),
+		event("vertex", "Create", "vl", "person", "vid", aliceID, "name", "Alice", "age", "30"),
+		event("vertex", "Create", "vl", "person", "vid", bobID, "name", "Bob", "age", "28"),
+		event("edge", "Create", "sl", "person", "sid", aliceID, "el", "knows", "tl", "person", "tid", bobID, "weight", "1.0"),
 	); err != nil {
 		return err
 	}
@@ -212,19 +212,19 @@ func (s sample) writeAndQuery() error {
 		return err
 	}
 	// UPDATE 保留完整属性；DELETE 只需标识目标的键字段。
-	if err := s.write(event("vertex", "update", "vl", "person", "vid", aliceID, "name", "Alice", "age", "31")); err != nil {
+	if err := s.write(event("vertex", "Update", "vl", "person", "vid", aliceID, "name", "Alice", "age", "31")); err != nil {
 		return err
 	}
 	if err := s.waitForRows(personQuery, []string{"name", "age"}, [][]interface{}{{typedValue("String", "Alice"), typedValue("Integer", "31")}, {typedValue("String", "Bob"), typedValue("Integer", "28")}}); err != nil {
 		return err
 	}
-	if err := s.write(event("edge", "delete", "sl", "person", "sid", aliceID, "el", "knows", "tl", "person", "tid", bobID)); err != nil {
+	if err := s.write(event("edge", "Delete", "sl", "person", "sid", aliceID, "el", "knows", "tl", "person", "tid", bobID)); err != nil {
 		return err
 	}
 	if err := s.waitForRows(edgeQuery, []string{"source", "target"}, [][]interface{}{}); err != nil {
 		return err
 	}
-	if err := s.write(event("vertex", "delete", "vl", "person", "vid", aliceID), event("vertex", "delete", "vl", "person", "vid", bobID)); err != nil {
+	if err := s.write(event("vertex", "Delete", "vl", "person", "vid", aliceID), event("vertex", "Delete", "vl", "person", "vid", bobID)); err != nil {
 		return err
 	}
 	return s.waitForRows(personQuery, []string{"name", "age"}, [][]interface{}{})

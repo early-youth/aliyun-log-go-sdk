@@ -145,7 +145,7 @@ func TestDataCRUD(t *testing.T) {
 			for _, field := range log.Contents {
 				fields[field.GetKey()] = field.GetValue()
 			}
-			if fields["__method__"] != []string{"create", "update", "delete", "delete"}[i] {
+			if fields["__method__"] != []string{"Create", "Update", "Delete", "Delete"}[i] {
 				t.Fatalf("invalid event: %v", fields)
 			}
 			if fields["__layout__"] == "edge" && (fields["sid"] != aliceID || fields["tid"] != bobID) {
