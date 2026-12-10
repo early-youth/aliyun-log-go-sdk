@@ -128,7 +128,7 @@ func (s sample) run() (err error) {
 		CollectionKeyValues: []sls.GraphStoreCollectionKeyValue{{Name: "vl", Value: "person"}},
 		Fields:              []sls.GraphStoreFieldSchema{{Name: "name", Type: sls.GraphStoreFieldString}, {Name: "age", Type: sls.GraphStoreFieldInt}},
 	}
-	// 非 DELETE 边事件携带真实属性，满足当前 Worker 的非空属性要求；两 Collection 初始继承 Base TTL。
+	// 非 DELETE 边事件携带真实属性，满足当前 Worker 的非空属性要求；两 Collection 共用 Base TTL。
 	knows := sls.GraphStoreCollectionSchema{
 		Name: "knows", Description: "Person knows person", GraphLayout: sls.GraphStoreLayoutEdge,
 		CollectionKeyValues: []sls.GraphStoreCollectionKeyValue{{Name: "sl", Value: "person"}, {Name: "el", Value: "knows"}, {Name: "tl", Value: "person"}},
@@ -169,9 +169,9 @@ func (s sample) run() (err error) {
 	if err = s.writeAndQuery(); err != nil {
 		return err
 	}
-	// Update 是完整替换，必须保留原有字段；这里增加 email，TTL 从继承改为显式 3600 秒。
+	// Update 是完整替换，必须保留原有字段；这里增加 email。
 	fields := append(personResponse.CollectionSchema.Fields, sls.GraphStoreFieldSchema{Name: "email", Type: sls.GraphStoreFieldString})
-	update := &sls.GraphStoreCollectionSchemaUpdate{Name: "person", Description: "People with email", TTLSeconds: proto.Int64(3600), Fields: fields}
+	update := &sls.GraphStoreCollectionSchemaUpdate{Name: "person", Description: "People with email", Fields: fields}
 	if err = s.client.UpdateGraphStoreCollectionSchema(s.project, s.store, "person", update); err != nil {
 		return err
 	}
@@ -184,10 +184,10 @@ func (s sample) run() (err error) {
 	for _, field := range got.Fields {
 		fieldNames[field.Name] = true
 	}
-	if got.Description != update.Description || got.TTLSeconds == nil || *got.TTLSeconds != 3600 || len(got.Fields) != 3 || !fieldNames["name"] || !fieldNames["age"] || !fieldNames["email"] {
+	if got.Description != update.Description || len(got.Fields) != 3 || !fieldNames["name"] || !fieldNames["age"] || !fieldNames["email"] {
 		return fmt.Errorf("CollectionSchema update readback mismatch")
 	}
-	fmt.Println("UpdateGraphStoreCollectionSchema: fields=name,age,email, TTL=3600 confirmed")
+	fmt.Println("UpdateGraphStoreCollectionSchema: fields=name,age,email confirmed")
 	for _, name := range []string{"knows", "person"} {
 		if err = s.client.DeleteGraphStoreCollectionSchema(s.project, s.store, name); err != nil {
 			return err
@@ -199,9 +199,9 @@ func (s sample) run() (err error) {
 
 func (s sample) writeAndQuery() error {
 	if err := s.write(
-		event("vertex", "create", "vl", "person", "vid", aliceID, "name", "Alice", "age", "30"),
-		event("vertex", "create", "vl", "person", "vid", bobID, "name", "Bob", "age", "28"),
-		event("edge", "create", "sl", "person", "sid", aliceID, "el", "knows", "tl", "person", "tid", bobID, "weight", "1.0"),
+		event("vertex", "Create", "vl", "person", "vid", aliceID, "name", "Alice", "age", "30"),
+		event("vertex", "Create", "vl", "person", "vid", bobID, "name", "Bob", "age", "28"),
+		event("edge", "Create", "sl", "person", "sid", aliceID, "el", "knows", "tl", "person", "tid", bobID, "weight", "1.0"),
 	); err != nil {
 		return err
 	}
@@ -212,19 +212,19 @@ func (s sample) writeAndQuery() error {
 		return err
 	}
 	// UPDATE 保留完整属性；DELETE 只需标识目标的键字段。
-	if err := s.write(event("vertex", "update", "vl", "person", "vid", aliceID, "name", "Alice", "age", "31")); err != nil {
+	if err := s.write(event("vertex", "Update", "vl", "person", "vid", aliceID, "name", "Alice", "age", "31")); err != nil {
 		return err
 	}
 	if err := s.waitForRows(personQuery, []string{"name", "age"}, [][]interface{}{{typedValue("String", "Alice"), typedValue("Integer", "31")}, {typedValue("String", "Bob"), typedValue("Integer", "28")}}); err != nil {
 		return err
 	}
-	if err := s.write(event("edge", "delete", "sl", "person", "sid", aliceID, "el", "knows", "tl", "person", "tid", bobID)); err != nil {
+	if err := s.write(event("edge", "Delete", "sl", "person", "sid", aliceID, "el", "knows", "tl", "person", "tid", bobID)); err != nil {
 		return err
 	}
 	if err := s.waitForRows(edgeQuery, []string{"source", "target"}, [][]interface{}{}); err != nil {
 		return err
 	}
-	if err := s.write(event("vertex", "delete", "vl", "person", "vid", aliceID), event("vertex", "delete", "vl", "person", "vid", bobID)); err != nil {
+	if err := s.write(event("vertex", "Delete", "vl", "person", "vid", aliceID), event("vertex", "Delete", "vl", "person", "vid", bobID)); err != nil {
 		return err
 	}
 	return s.waitForRows(personQuery, []string{"name", "age"}, [][]interface{}{})

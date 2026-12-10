@@ -35,7 +35,7 @@ func configureGraphStore(client sls.ClientInterface, project, store string) erro
             GraphLayout: item.layout, CollectionKeyValues: item.ck, Fields: fields}
         if err := client.CreateGraphStoreCollectionSchema(project, store, schema); err != nil { return err }
     }
-    // Nil TTL restores inheritance; [] replaces properties with an empty array.
+    // [] replaces properties with an empty array.
     if err := client.UpdateGraphStoreCollectionSchema(project, store, "vertices",
         &sls.GraphStoreCollectionSchemaUpdate{Name: "vertices", Description: "updated", Fields: []sls.GraphStoreFieldSchema{}}); err != nil { return err }
     result, err := client.GetGraphStoreBaseSchema(project, store)
@@ -62,16 +62,15 @@ compatibility overload. HTTP still uses `baseSchema`, `value`, `collectionSchema
 | VertexLayout | Fixed name vertex. Supply ordered label **field names** and one id **field name**. Optional ck/pk/routeKey and keyIndexConfigs. |
 | EdgeLayout | Fixed read-only name edge; required source/target Endpoint and label field name; the same optional keys/index map. |
 | Endpoint | Required ordered label field names and one nonempty id field name. |
-| CollectionSchema | Required nonempty name/description, graphLayout (vertex/edge), collectionKeyValues and fields arrays. Optional positive int64 ttlSeconds. |
-| CollectionSchemaUpdate | Required name/description and complete replacement fields array; optional positive ttlSeconds. No layout or CK mutation fields. |
+| CollectionSchema | Required nonempty name/description, graphLayout (vertex/edge), collectionKeyValues and fields arrays. |
+| CollectionSchemaUpdate | Required name/description and complete replacement fields array. No layout or CK mutation fields. |
 | CollectionKeyValue | Required nonempty name and string value; value may be empty. These are logical constants, not arbitrary binary PB values. |
 | FieldSchema | Required nonempty name, type (STRING/INT/DOUBLE/BOOL) and IndexConfig. INT is signed int64. |
 | IndexConfig | Required enable; optional FullTextIndex or empty RangeIndex. Enabled with neither selects Exact. |
 | FullTextIndex | Required nonempty token string, caseSensitive and chn; optional nonempty optionToken string. |
 
-Base TTL must be positive. Collection TTL unset/null inherits BaseSchema; an explicit value
-must be positive seconds. Zero/negative TTL values are invalid. Update is replacement:
-unset/null TTL restores inheritance. The service owns these business checks.
+Base TTL must be positive and applies to all collections. A CollectionSchema update replaces
+the description and fields.
 Required `fields` and `collectionKeyValues` arrays may be empty. Optional keys are omitted when
 unset; explicit empty lists remain empty lists. Vertex defaults are `ck=label`, `pk=[id]` and
 `routeKey=label+[id]`. Edge defaults are `ck=source.label+[label]+target.label`,
@@ -89,8 +88,8 @@ SDK path checks allow safe ASCII characters (including `.`/`@` for collections) 
 The service owns configurable naming limits, the 1000 collection create quota and the 1 MiB
 normalized CollectionSchema JSON array cap (BaseSchema excluded).
 
-Go optional nested objects/TTL use pointers. Optional key slices/maps use nil for omission;
-non-nil empty slices/maps encode as []/{}. StoreID is int64; SplitGraphStoreShard's *uint64
+Go optional nested objects use pointers. Optional key slices/maps use nil for omission;
+non-nil empty slices/maps encode as []/{}. SplitGraphStoreShard's *uint64
 separates omission from zero. ListGraphStores Offset/Size use *int; collection pageSize 0 omits it.
 Missing/null nextPageToken means no next page. GetGraphStore reads signed-int32 shards without
 rechecking their count, order or uniqueness. Ordinary response extensions are ignored.
@@ -110,6 +109,12 @@ Set one `CollectionKeyValues` entry per label component, including each endpoint
 Get and List expose effective collection labels through `GraphStoreCollectionSchema.Graph`.
 Its `Label` is `[]string` for vertices or `string` for edges. Edge `SourceLabel` and
 `TargetLabel` are ordered `[]string` values. Create omits the read-only `Graph` field.
+
+## CMS-managed stores
+
+Use a dedicated `*sls.Client` with `InnerHeaders` set to
+`map[string]string{"x-log-cms-edit": "true"}` for Schema edits and writes on existing CMS stores.
+The SDK includes this header in V1 and V4 signing.
 
 ## Write and query
 
@@ -170,7 +175,7 @@ go run ./example/graphstore
 示例使用已有 Project，不要求为空，也不创建/删除 Project。每次创建唯一名称的 Store，
 演示 Store Create/Get/List/Delete、BaseSchema 读取、CollectionSchema CRUD/分页，以及
 两个 `person` 顶点和一条 `knows` 边的写入、查询、更新和删除。ID 使用 `alice` / `bob`，无需 32 位。
-Base TTL 为 86400 秒，Collection 初始继承 Base，更新时完整提交字段并设置 TTL=3600 秒。
+Base TTL 为 86400 秒，所有 Collection 共用此值。更新 Collection 时完整提交字段。
 不演示 Split、Project 管理或故障恢复。
 
 全程复用一个原生 SDK Client，每次 HTTP 请求超时 30 秒。

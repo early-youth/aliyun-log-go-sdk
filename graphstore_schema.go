@@ -84,8 +84,6 @@ type GraphStoreCollectionSchema struct {
 	GraphLayout GraphStoreLayoutType `json:"graphLayout"`
 	// Required complete user CK values; system CK values belong to the service.
 	CollectionKeyValues []GraphStoreCollectionKeyValue `json:"collectionKeyValues"`
-	// Nil inherits BaseSchema; explicit TTL must be positive seconds.
-	TTLSeconds *int64 `json:"ttlSeconds,omitempty"`
 	// Required property array; an empty array is valid.
 	Fields []GraphStoreFieldSchema `json:"fields"`
 	// Read-only logical labels returned by Get/List; omitted from Create requests.
@@ -135,8 +133,6 @@ type GraphStoreCollectionSchemaUpdate struct {
 	Name string `json:"name"`
 	// Required nonempty replacement description.
 	Description string `json:"description"`
-	// Nil restores inheritance; explicit TTL must be positive seconds. Replacement, not patch.
-	TTLSeconds *int64 `json:"ttlSeconds,omitempty"`
 	// Required complete replacement property array; an empty array is valid.
 	Fields []GraphStoreFieldSchema `json:"fields"`
 }

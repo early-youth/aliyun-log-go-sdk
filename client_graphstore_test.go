@@ -149,11 +149,10 @@ func TestGraphStoreManagementRequests(t *testing.T) {
 			_, err = client.ListGraphStores("project", nil)
 			require.NoError(t, err)
 			require.Empty(t, captured.URL.RawQuery)
-			responseBody = `{"projectId":1,"storeName":"store","storeId":9223372036854775807,"baseSchema":` + graphStoreTestJSON(t, graphStoreTestBase()) + `}`
+			responseBody = `{"projectId":1,"storeName":"store","baseSchema":` + graphStoreTestJSON(t, graphStoreTestBase()) + `}`
 			base, err := client.GetGraphStoreBaseSchema("project", "store")
 			require.NoError(t, err)
 			check(http.MethodGet, "/graphstore/store/baseschema")
-			require.Equal(t, int64(math.MaxInt64), base.StoreID)
 			require.Equal(t, int64(math.MaxInt64), base.BaseSchema.TTLSeconds)
 			expected := graphStoreTestCollection("9223372036854775807")
 			expected.Graph = &GraphStoreCollectionGraph{Label: []string{"infra", "host"}}
@@ -213,9 +212,6 @@ func TestGraphStoreInputAndResponseValidation(t *testing.T) {
 			require.Error(t, json.Unmarshal([]byte(body), response))
 		}
 	}
-	for _, id := range []string{"null", "1.5", `"42"`, "9223372036854775808"} {
-		require.Error(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","storeId":`+id+`,"baseSchema":`+graphStoreTestJSON(t, graphStoreTestBase())+`}`), &GetGraphStoreBaseSchemaResponse{}))
-	}
 	for _, name := range []string{"1.5", "42", "[]", "{}"} {
 		schema := `{"description":"schema","graphLayout":"vertex","collectionKeyValues":[],"fields":[],"name":` + name + "}"
 		require.Error(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","collectionSchema":`+schema+"}"), &GetGraphStoreCollectionSchemaResponse{}))
@@ -224,10 +220,10 @@ func TestGraphStoreInputAndResponseValidation(t *testing.T) {
 	require.Error(t, json.Unmarshal([]byte(`{"stores":[{}],"count":1,"total":1}`), &ListGraphStoresResponse{}))
 	require.Error(t, json.Unmarshal([]byte(`{"stores":[],"count":-1,"total":0}`), &ListGraphStoresResponse{}))
 	for _, schema := range []string{"[]", `"{}"`, "1", "true", "{bad}"} {
-		require.Error(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","storeId":1,"baseSchema":`+schema+`}`), &GetGraphStoreBaseSchemaResponse{}))
+		require.Error(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","baseSchema":`+schema+`}`), &GetGraphStoreBaseSchemaResponse{}))
 	}
 	var base GetGraphStoreBaseSchemaResponse
-	require.NoError(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","storeId":1,"baseSchema":`+graphStoreTestJSON(t, graphStoreTestBase())+`}`), &base))
+	require.NoError(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","baseSchema":`+graphStoreTestJSON(t, graphStoreTestBase())+`}`), &base))
 	require.Equal(t, int64(math.MaxInt64), base.BaseSchema.TTLSeconds)
 	require.NoError(t, json.Unmarshal([]byte(`{"projectId":1,"storeName":"s","collectionSchemas":[],"nextPageToken":null}`), &ListGraphStoreCollectionSchemasResponse{}))
 	for _, shards := range []string{`[]`, `[{"shardId":2},{"shardId":1}]`, `[{"shardId":1},{"shardId":1}]`} {
@@ -371,11 +367,10 @@ func TestGraphStoreSchemaBusinessRulesReachService(t *testing.T) {
 		require.True(t, json.Valid(body))
 		return httpmock.NewStringResponse(400, `{"errorCode":"InvalidParameter","errorMessage":"invalid schema"}`), nil
 	})
-	negative := int64(-1)
 	for _, err := range []error{
 		client.CreateGraphStore("project", &CreateGraphStoreRequest{StoreName: "store", BaseSchema: GraphStoreBaseSchema{TTLSeconds: -1}}),
-		client.CreateGraphStoreCollectionSchema("project", "store", &GraphStoreCollectionSchema{TTLSeconds: &negative}),
-		client.UpdateGraphStoreCollectionSchema("project", "store", "one", &GraphStoreCollectionSchemaUpdate{Name: "one", TTLSeconds: &negative}),
+		client.CreateGraphStoreCollectionSchema("project", "store", &GraphStoreCollectionSchema{}),
+		client.UpdateGraphStoreCollectionSchema("project", "store", "one", &GraphStoreCollectionSchemaUpdate{Name: "one"}),
 	} {
 		var serviceError *Error
 		require.ErrorAs(t, err, &serviceError)

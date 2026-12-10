@@ -64,7 +64,6 @@ type ListGraphStoresResponse struct {
 type GetGraphStoreBaseSchemaResponse struct {
 	ProjectID  int32                `json:"projectId"`
 	StoreName  string               `json:"storeName"`
-	StoreID    int64                `json:"storeId"`
 	BaseSchema GraphStoreBaseSchema `json:"baseSchema"`
 }
 
@@ -400,17 +399,15 @@ func (r *GetGraphStoreBaseSchemaResponse) UnmarshalJSON(data []byte) error {
 		*plain
 		ProjectID *int32  `json:"projectId"`
 		StoreName *string `json:"storeName"`
-		StoreID   *int64  `json:"storeId"`
 	}{plain: (*plain)(&candidate)}
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
-	if value.ProjectID == nil || value.StoreName == nil || value.StoreID == nil {
+	if value.ProjectID == nil || value.StoreName == nil {
 		return fmt.Errorf("missing or null GetGraphStoreBaseSchemaResponse field")
 	}
 	candidate.ProjectID = *value.ProjectID
 	candidate.StoreName = *value.StoreName
-	candidate.StoreID = *value.StoreID
 	*r = candidate
 	return nil
 }

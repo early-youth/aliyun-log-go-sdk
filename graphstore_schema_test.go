@@ -2,7 +2,6 @@ package sls
 
 import (
 	"encoding/json"
-	"math"
 	"strings"
 	"testing"
 
@@ -33,9 +32,7 @@ func TestGraphStoreTypedSchemaWireAndCompatibility(t *testing.T) {
 		require.NotEqual(t, encoded, bad)
 		require.Error(t, json.Unmarshal([]byte(bad), &GraphStoreBaseSchema{}), bad)
 	}
-	ttl := int64(math.MaxInt64)
 	collection := graphStoreTestCollection("雪\x00")
-	collection.TTLSeconds = &ttl
 	collection.CollectionKeyValues = []GraphStoreCollectionKeyValue{{Name: "vlabel", Value: ""}}
 	collection.Fields = []GraphStoreFieldSchema{
 		{Name: "exact", Type: GraphStoreFieldInt, IndexConfig: GraphStoreIndexConfig{Enable: true}},
@@ -55,23 +52,14 @@ func TestGraphStoreTypedSchemaWireAndCompatibility(t *testing.T) {
 		require.NotEqual(t, encoded, bad)
 		require.Error(t, json.Unmarshal([]byte(bad), &GraphStoreCollectionSchema{}), bad)
 	}
-	for _, ttl := range []*int64{nil, new(int64), &ttl} {
-		update := graphStoreTestUpdate("collection")
-		update.TTLSeconds = ttl
-		body := graphStoreTestJSON(t, update)
-		require.NotContains(t, body, "graphLayout")
-		require.NotContains(t, body, "collectionKeyValues")
-		var decoded GraphStoreCollectionSchemaUpdate
-		require.NoError(t, json.Unmarshal([]byte(body), &decoded))
-		require.Equal(t, *update, decoded)
-	}
-	var update GraphStoreCollectionSchemaUpdate
-	require.NoError(t, json.Unmarshal([]byte(`{"name":"c","description":"schema","ttlSeconds":null,"fields":[]}`), &update))
-	require.Nil(t, update.TTLSeconds)
-	negative := int64(-1)
-	collection.TTLSeconds = &negative
-	require.NoError(t, json.Unmarshal([]byte(graphStoreTestJSON(t, collection)), &decoded))
-	require.Equal(t, &negative, decoded.TTLSeconds)
+	update := graphStoreTestUpdate("collection")
+	body := graphStoreTestJSON(t, update)
+	require.NotContains(t, body, "graphLayout")
+	require.NotContains(t, body, "collectionKeyValues")
+	require.NotContains(t, body, "ttlSeconds")
+	var decodedUpdate GraphStoreCollectionSchemaUpdate
+	require.NoError(t, json.Unmarshal([]byte(body), &decodedUpdate))
+	require.Equal(t, *update, decodedUpdate)
 }
 
 func TestGraphStoreSchemaNativeDefaults(t *testing.T) {
@@ -81,14 +69,14 @@ func TestGraphStoreSchemaNativeDefaults(t *testing.T) {
 	require.Nil(t, collection.CollectionKeyValues)
 	require.Equal(t, GraphStoreLayoutType("future"), collection.GraphLayout)
 	require.Equal(t, GraphStoreFieldType("UNKNOWN"), collection.Fields[1].Type)
-	require.Equal(t, int64(-1), *collection.TTLSeconds)
+	require.NotContains(t, graphStoreTestJSON(t, collection), "ttlSeconds")
 	var base GraphStoreBaseSchema
 	require.NoError(t, json.Unmarshal([]byte(`{"newOption":true,"graphLayouts":[null,{"name":"vertex","id":"v"},{"name":"other"}]}`), &base))
 	require.Equal(t, "v", base.VertexLayout.ID)
 	require.Empty(t, base.VertexLayout.Label)
 	require.Empty(t, base.EdgeLayout.Label)
 	require.Nil(t, base.CommonFieldNames)
-	for _, body := range []string{`{"projectId":1,"storeName":"s","storeId":1}`, `{"projectId":1,"storeName":"s","storeId":1,"baseSchema":null,"collectionSchema":{},"collectionSchemas":[null,{}]}`} {
+	for _, body := range []string{`{"projectId":1,"storeName":"s"}`, `{"projectId":1,"storeName":"s","baseSchema":null,"collectionSchema":{},"collectionSchemas":[null,{}]}`} {
 		var base GetGraphStoreBaseSchemaResponse
 		var schema GetGraphStoreCollectionSchemaResponse
 		var list ListGraphStoreCollectionSchemasResponse
