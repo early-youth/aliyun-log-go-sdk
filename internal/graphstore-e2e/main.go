@@ -34,8 +34,6 @@ type invocation struct {
 	PageSize             int             `json:"page_size"`
 	PageToken            string          `json:"page_token"`
 	CollectionSchemaName string          `json:"collection_schema_name"`
-	ShardID              int32           `json:"shard_id"`
-	SplitHash            *uint64         `json:"split_hash"`
 	RequestBase64        string          `json:"request_base64"`
 	Compression          string          `json:"compression"`
 	Query                string          `json:"query"`
@@ -156,6 +154,12 @@ func invoke(p invocation, client sls.ClientInterface, transport *http.Transport)
 		if err == nil {
 			output["request_id"], output["header"], output["data"] = rows.RequestID, rows.Data.Fields, rows.Data.Values
 			output["status"] = rows.Status
+			if len(rows.QueryPlan) != 0 {
+				output["queryPlan"] = rows.QueryPlan
+			}
+			if len(rows.ProfiledQueryPlan) != 0 {
+				output["profiledQueryPlan"] = rows.ProfiledQueryPlan
+			}
 			if len(rows.Meta) != 0 {
 				output["meta"] = rows.Meta
 			}
@@ -179,8 +183,6 @@ func invoke(p invocation, client sls.ClientInterface, transport *http.Transport)
 		result, err = client.ListGraphStores(p.Project, &sls.ListGraphStoresRequest{Offset: p.Offset, Size: p.Size})
 	case "DeleteGraphStore":
 		err = client.DeleteGraphStore(p.Project, p.StoreName)
-	case "SplitGraphStoreShard":
-		err = client.SplitGraphStoreShard(p.Project, p.StoreName, p.ShardID, p.SplitHash)
 	case "GetGraphStoreBaseSchema":
 		result, err = client.GetGraphStoreBaseSchema(p.Project, p.StoreName)
 	case "UpdateGraphStoreBaseSchema":

@@ -89,10 +89,11 @@ The service owns configurable naming limits, the 1000 collection create quota an
 normalized CollectionSchema JSON array cap (BaseSchema excluded).
 
 Go optional nested objects use pointers. Optional key slices/maps use nil for omission;
-non-nil empty slices/maps encode as []/{}. SplitGraphStoreShard's *uint64
-separates omission from zero. ListGraphStores Offset/Size use *int; collection pageSize 0 omits it.
-Missing/null nextPageToken means no next page. GetGraphStore reads signed-int32 shards without
-rechecking their count, order or uniqueness. Ordinary response extensions are ignored.
+non-nil empty slices/maps encode as []/{}. ListGraphStores Offset/Size use *int; collection pageSize 0 omits it.
+Missing/null nextPageToken means no next page. GetGraphStore returns each shard's ID, status
+(`readwrite` or `readonly`), ordered 128-bit bounds (`inclusiveBeginKey`, `exclusiveEndKey`,
+32 lowercase hex digits each), and nonnegative Unix-second `createTime`. The SDK preserves
+the order of all returned shards, including historical readonly entries. Ordinary response extensions are ignored.
 
 ## Creation modes and label components
 
@@ -157,7 +158,7 @@ parser retries. Service errors retain *sls.Error; mutations can have unknown res
 ACK does not promise query visibility/durability; retries may duplicate delivery. Callers own polling.
 
 SDK validation uses `go test .`, targeted race tests and `go build .`.
-All 15 operations stay on the existing interface. No dependency/module version change or release
+All 14 operations stay on the existing interface. No dependency/module version change or release
 is implied. The E2E bridge decodes fixture JSON into these typed models before calling the SDK.
 
 ## Runnable CRUD sample
@@ -228,7 +229,10 @@ This is complete replacement of mutable settings, without structural mutation or
 The service validates keys, reserved names, TTL and index combinations. Success has
 an empty body and does not promise immediate convergence or historical reindexing.
 
-## Optional query metadata
+## Optional query plans and metadata
+
+EXPLAIN and PROFILE may include `QueryPlan` and `ProfiledQueryPlan`. Both use `json.RawMessage`
+to retain the JSON object and exact numeric values. Missing or null plans are omitted from JSON output.
 
 Success and incomplete responses expose the optional generic JSON `meta` object; query service errors
 expose it on the existing native error. Unknown nested members, nulls and exact integers are retained.

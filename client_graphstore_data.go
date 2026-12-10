@@ -34,12 +34,14 @@ type GraphStoreQueryData struct {
 }
 
 type GetGraphStoreDataResponse struct {
-	Meta      json.RawMessage       `json:"meta,omitempty"`
-	RequestID string                `json:"-"`
-	Data      GraphStoreQueryData   `json:"data"`
-	Status    string                `json:"status"`
-	Warnings  []string              `json:"warnings,omitempty"`
-	Stats     *GraphStoreQueryStats `json:"stats,omitempty"`
+	QueryPlan         json.RawMessage       `json:"queryPlan,omitempty"`
+	ProfiledQueryPlan json.RawMessage       `json:"profiledQueryPlan,omitempty"`
+	Meta              json.RawMessage       `json:"meta,omitempty"`
+	RequestID         string                `json:"-"`
+	Data              GraphStoreQueryData   `json:"data"`
+	Status            string                `json:"status"`
+	Warnings          []string              `json:"warnings,omitempty"`
+	Stats             *GraphStoreQueryStats `json:"stats,omitempty"`
 }
 
 // GetGraphStoreData preserves JSON values; numbers use json.Number to retain integer precision.
@@ -102,22 +104,35 @@ func decodeGraphStoreQuery(body []byte) (*GetGraphStoreDataResponse, error) {
 	if err := decoder.Decode(&trailing); err != io.EOF {
 		return nil, fmt.Errorf("invalid trailing GraphStore query content: %v", err)
 	}
-	meta, err := normalizeGraphStoreQueryMeta(result.Meta)
-	if err != nil {
-		return nil, err
+	for _, field := range []struct {
+		name string
+		raw  *json.RawMessage
+	}{
+		{"meta", &result.Meta},
+		{"queryPlan", &result.QueryPlan},
+		{"profiledQueryPlan", &result.ProfiledQueryPlan},
+	} {
+		object, err := normalizeGraphStoreQueryObject(field.name, *field.raw)
+		if err != nil {
+			return nil, err
+		}
+		*field.raw = object
 	}
-	result.Meta = meta
 	return &result, nil
 }
 
 func normalizeGraphStoreQueryMeta(meta json.RawMessage) (json.RawMessage, error) {
-	value := bytes.TrimSpace(meta)
+	return normalizeGraphStoreQueryObject("meta", meta)
+}
+
+func normalizeGraphStoreQueryObject(name string, raw json.RawMessage) (json.RawMessage, error) {
+	value := bytes.TrimSpace(raw)
 	if len(value) == 0 || bytes.Equal(value, []byte("null")) {
 		return nil, nil
 	}
-	// The enclosing JSON decoder has already checked syntax; preserve the object's original bytes.
+	// The enclosing decoder validated the JSON. Preserve numbers and nested objects verbatim.
 	if value[0] != '{' {
-		return nil, fmt.Errorf("GraphStore query meta must be an object")
+		return nil, fmt.Errorf("GraphStore query %s must be an object", name)
 	}
-	return meta, nil
+	return raw, nil
 }

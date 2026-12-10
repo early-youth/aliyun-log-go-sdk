@@ -775,3 +775,38 @@ func TestGraphStoreWriteValidation(t *testing.T) {
 	}), "PostBodyTooLarge")
 	require.Zero(t, transport.GetTotalCallCount())
 }
+
+func TestGraphStoreQueryPlanObjects(t *testing.T) {
+	client := CreateNormalInterface("example.com", "key", "secret", "")
+	transport := testutil.NewMockTransport()
+	client.SetHTTPClient(&http.Client{Transport: transport})
+	var body string
+	transport.RegisterNoResponder(func(req *http.Request) (*http.Response, error) {
+		response := httpmock.NewStringResponse(200, body)
+		response.Header.Set(RequestIDHeader, "plan-request")
+		return response, nil
+	})
+	for _, name := range []string{"queryPlan", "profiledQueryPlan"} {
+		for _, raw := range []string{"null", "{}", `{"rows":18446744073709551615,"children":[{"operator":"扫描"}]}`, "[]", "42"} {
+			body = `{"` + name + `":` + raw + `}`
+			rows, err := client.GetGraphStoreData("project", "store", NewGetGraphStoreDataRequest("RETURN 1"))
+			if raw == "[]" || raw == "42" {
+				var bad *BadResponseError
+				require.ErrorAs(t, err, &bad)
+				require.Contains(t, bad.ErrorMessage, name)
+				require.Equal(t, "plan-request", http.Header(bad.RespHeader).Get(RequestIDHeader))
+				continue
+			}
+			require.NoError(t, err)
+			encoded, err := json.Marshal(rows)
+			require.NoError(t, err)
+			var object map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(encoded, &object))
+			if raw == "null" {
+				require.NotContains(t, object, name)
+			} else {
+				require.Equal(t, raw, string(object[name]))
+			}
+		}
+	}
+}

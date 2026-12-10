@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -46,8 +47,13 @@ type GraphStore struct {
 	CurrentShardCount int32  `json:"currentShardCount"`
 }
 
+// GraphStoreShardInfo contains the server-reported status and 128-bit hash range.
 type GraphStoreShardInfo struct {
-	ShardID int32 `json:"shardId"`
+	ShardID           int32  `json:"shardId"`
+	Status            string `json:"status"`
+	InclusiveBeginKey string `json:"inclusiveBeginKey"`
+	ExclusiveEndKey   string `json:"exclusiveEndKey"`
+	CreateTime        int64  `json:"createTime"`
 }
 
 type GetGraphStoreResponse struct {
@@ -57,7 +63,7 @@ type GetGraphStoreResponse struct {
 
 type ListGraphStoresResponse struct {
 	Stores []GraphStore `json:"stores"`
-	Count  uint64       `json:"count"`
+	Count  int64        `json:"count"`
 	Total  int64        `json:"total"`
 }
 
@@ -154,6 +160,9 @@ func (c *Client) CreateGraphStore(project string, req *CreateGraphStoreRequest) 
 	if req == nil {
 		return fmt.Errorf("CreateGraphStore request is required")
 	}
+	if err := graphStorePathSegment(req.StoreName); err != nil {
+		return err
+	}
 	headers := make(map[string]string)
 	if req.CMSMode != nil {
 		headers["x-graphstore-cms-mode"] = strconv.FormatBool(*req.CMSMode)
@@ -200,22 +209,6 @@ func (c *Client) DeleteGraphStore(project, graphStore string) error {
 		return err
 	}
 	return c.graphStoreRequest(project, http.MethodDelete, uri, nil, nil, nil)
-}
-
-// SplitGraphStoreShard distinguishes nil (server-selected split) from an explicit zero hash.
-func (c *Client) SplitGraphStoreShard(project, graphStore string, shardID int32, splitHash *uint64) error {
-	uri, err := graphStorePath(graphStore)
-	if err != nil {
-		return err
-	}
-	var body interface{}
-	if splitHash != nil {
-		body = struct {
-			SplitHash uint64 `json:"splitHash"`
-		}{*splitHash}
-	}
-	return c.graphStoreRequest(project, http.MethodPost,
-		uri+"/shards/"+strconv.FormatInt(int64(shardID), 10)+"/split", nil, body, nil)
 }
 
 func (c *Client) GetGraphStoreBaseSchema(project, graphStore string) (*GetGraphStoreBaseSchemaResponse, error) {
@@ -328,20 +321,35 @@ func (c *Client) DeleteGraphStoreCollectionSchema(project, graphStore string, co
 		uri+"/collectionschemas/"+collectionSchemaName, nil, nil, nil)
 }
 
+var graphStoreShardBound = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 func (r *GraphStoreShardInfo) UnmarshalJSON(data []byte) error {
 	type plain GraphStoreShardInfo
 	var candidate GraphStoreShardInfo
 	value := struct {
 		*plain
-		ShardID *int32 `json:"shardId"`
+		ShardID    *int32 `json:"shardId"`
+		CreateTime *int64 `json:"createTime"`
 	}{plain: (*plain)(&candidate)}
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
-	if value.ShardID == nil {
-		return fmt.Errorf("missing or null GraphStoreShardInfo field")
+	if value.ShardID == nil || value.CreateTime == nil {
+		return fmt.Errorf("missing GraphStore shardId or createTime")
+	}
+	if *value.CreateTime < 0 {
+		return fmt.Errorf("negative GraphStore shard createTime")
+	}
+	if candidate.Status != "readwrite" && candidate.Status != "readonly" {
+		return fmt.Errorf("invalid GraphStore shard status")
+	}
+	if !graphStoreShardBound.MatchString(candidate.InclusiveBeginKey) ||
+		!graphStoreShardBound.MatchString(candidate.ExclusiveEndKey) ||
+		candidate.InclusiveBeginKey >= candidate.ExclusiveEndKey {
+		return fmt.Errorf("invalid GraphStore shard range")
 	}
 	candidate.ShardID = *value.ShardID
+	candidate.CreateTime = *value.CreateTime
 	*r = candidate
 	return nil
 }
@@ -376,7 +384,7 @@ func (r *ListGraphStoresResponse) UnmarshalJSON(data []byte) error {
 	value := struct {
 		*plain
 		Stores *[]GraphStore `json:"stores"`
-		Count  *uint64       `json:"count"`
+		Count  *int64        `json:"count"`
 		Total  *int64        `json:"total"`
 	}{plain: (*plain)(&candidate)}
 	if err := json.Unmarshal(data, &value); err != nil {
