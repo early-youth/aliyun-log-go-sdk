@@ -20,7 +20,46 @@ type CreateGraphStoreRequest struct {
 	TimeStateEnable *bool `json:"-"`
 }
 
+// Get may return a custom layout. Refuse to silently change its keys when reusing it for Create.
+func matchesGraphStoreKey(key []string, labels []string, suffix ...string) bool {
+	if key == nil {
+		return true
+	}
+	if len(key) != len(labels)+len(suffix) {
+		return false
+	}
+	for i, name := range labels {
+		if key[i] != name {
+			return false
+		}
+	}
+	for i, name := range suffix {
+		if key[len(labels)+i] != name {
+			return false
+		}
+	}
+	return true
+}
+
 func (r CreateGraphStoreRequest) MarshalJSON() ([]byte, error) {
+	v, e := &r.BaseSchema.VertexLayout, &r.BaseSchema.EdgeLayout
+	switch {
+	case !matchesGraphStoreKey(v.CK, v.Label):
+		return nil, fmt.Errorf("CreateGraphStore cannot copy custom vertex ck")
+	case !matchesGraphStoreKey(v.PK, nil, v.ID):
+		return nil, fmt.Errorf("CreateGraphStore cannot copy custom vertex pk")
+	case !matchesGraphStoreKey(v.RouteKey, v.Label, v.ID):
+		return nil, fmt.Errorf("CreateGraphStore cannot copy custom vertex routeKey")
+	case e.CK != nil && !matchesGraphStoreKey(e.CK, e.Source.Label, append([]string{e.Label}, e.Target.Label...)...):
+		return nil, fmt.Errorf("CreateGraphStore cannot copy custom edge ck")
+	case !matchesGraphStoreKey(e.PK, nil, e.Source.ID, e.Target.ID):
+		return nil, fmt.Errorf("CreateGraphStore cannot copy custom edge pk")
+	case !matchesGraphStoreKey(e.RouteKey, e.Source.Label, e.Source.ID):
+		return nil, fmt.Errorf("CreateGraphStore cannot copy custom edge routeKey")
+	}
+	// Only the request copy is changed. Generic schema JSON retains response metadata.
+	v.CK, v.PK, v.RouteKey = nil, nil, nil
+	e.CK, e.PK, e.RouteKey = nil, nil, nil
 	type plain CreateGraphStoreRequest
 	r.BaseSchema.Version = 0
 	r.BaseSchema.CMSMode = false

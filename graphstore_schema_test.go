@@ -131,3 +131,50 @@ func TestGraphStoreOrderedLabels(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"graphLayout":"edge","graph":{"label":"contains","sourceLabel":["infra","host"],"targetLabel":["app","pod"]}}`), &collection))
 	require.Equal(t, &GraphStoreCollectionGraph{Label: "contains", SourceLabel: []string{"infra", "host"}, TargetLabel: []string{"app", "pod"}}, collection.Graph)
 }
+
+func TestGraphStoreCreateOmitsReadOnlyLayoutKeys(t *testing.T) {
+	for _, cms := range []bool{false, true} {
+		base := graphStoreTestBase()
+		v, e := &base.VertexLayout, &base.EdgeLayout
+		if cms {
+			v.Label = []string{"domain", "vlabel"}
+			e.Source.Label = []string{"src_domain", "sl"}
+			e.Target.Label = []string{"dst_domain", "tl"}
+			v.CK, v.RouteKey = []string{"domain", "vlabel"}, []string{"domain", "vlabel", "vid"}
+			e.CK, e.RouteKey = []string{"src_domain", "sl", "elabel", "dst_domain", "tl"}, []string{"src_domain", "sl", "sid"}
+		} else {
+			v.CK, v.RouteKey = []string{"vlabel"}, []string{"vlabel", "vid"}
+			e.CK, e.RouteKey = []string{"sl", "elabel", "tl"}, []string{"sl", "sid"}
+		}
+		v.PK, e.PK = []string{"vid"}, []string{"sid", "tid"}
+		e.KeyIndexConfigs = map[string]GraphStoreIndexConfig{"sid": {Enable: true}}
+		var read GraphStoreBaseSchema
+		require.NoError(t, json.Unmarshal([]byte(graphStoreTestJSON(t, base)), &read))
+		req := CreateGraphStoreRequest{StoreName: "s", ShardCount: 2, BaseSchema: read, CMSMode: &cms, TimeStateEnable: &cms}
+		body := graphStoreTestJSON(t, req)
+		for _, key := range []string{`"ck":`, `"pk":`, `"routeKey":`} {
+			require.NotContains(t, body, key)
+		}
+		require.Contains(t, body, `"keyIndexConfigs":{"sid":{"enable":true}}`)
+		require.Equal(t, base, req.BaseSchema)
+		if cms {
+			req.BaseSchema.VertexLayout.RouteKey = []string{"vid"}
+			req.BaseSchema.EdgeLayout.RouteKey = []string{"sid"}
+			_, err := json.Marshal(req)
+			require.ErrorContains(t, err, "custom vertex routeKey")
+		}
+	}
+}
+
+func TestGraphStoreCreateRejectsCustomLayoutKeys(t *testing.T) {
+	for _, customize := range []func(*GraphStoreBaseSchema){
+		func(s *GraphStoreBaseSchema) { s.VertexLayout.CK = []string{"vlabel", "tenant"} },
+		func(s *GraphStoreBaseSchema) { s.EdgeLayout.PK = []string{"tid", "sid"} },
+		func(s *GraphStoreBaseSchema) { s.EdgeLayout.RouteKey = []string{"sid"} },
+	} {
+		base := graphStoreTestBase()
+		customize(&base)
+		_, err := json.Marshal(CreateGraphStoreRequest{BaseSchema: base})
+		require.ErrorContains(t, err, "cannot copy custom")
+	}
+}
