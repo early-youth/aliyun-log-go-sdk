@@ -59,8 +59,8 @@ compatibility overload. HTTP still uses `baseSchema`, `value`, `collectionSchema
 | Model | Fields and meaning |
 | --- | --- |
 | BaseSchema | Required positive int64 ttlSeconds, indexEnable, vertexLayout and edgeLayout. Optional fullTextIndex. commonFieldNames defaults to []. |
-| VertexLayout | Fixed name vertex. Supply ordered label **field names** and one id **field name**. Optional ck/pk/routeKey and keyIndexConfigs. |
-| EdgeLayout | Fixed read-only name edge; required source/target Endpoint and label field name; the same optional keys/index map. |
+| VertexLayout | Fixed name vertex. Supply ordered label **field names** and one id **field name**. Read-only `ck`, `pk`, `routeKey`. Optional `keyIndexConfigs`. |
+| EdgeLayout | Fixed read-only name edge; required source/target Endpoint and label field name. Read-only `ck`, `pk`, `routeKey`. Optional `keyIndexConfigs`. |
 | Endpoint | Required ordered label field names and one nonempty id field name. |
 | CollectionSchema | Required nonempty name/description, graphLayout (vertex/edge), collectionKeyValues and fields arrays. |
 | CollectionSchemaUpdate | Required name/description and complete replacement fields array. No layout or CK mutation fields. |
@@ -71,13 +71,27 @@ compatibility overload. HTTP still uses `baseSchema`, `value`, `collectionSchema
 
 Base TTL must be positive and applies to all collections. A CollectionSchema update replaces
 the description and fields.
-Required `fields` and `collectionKeyValues` arrays may be empty. Optional keys are omitted when
-unset; explicit empty lists remain empty lists. Vertex defaults are `ck=label`, `pk=[id]` and
-`routeKey=label+[id]`. Edge defaults are `ck=source.label+[label]+target.label`,
-`pk=[source.id,target.id]` and `routeKey=source.label+[source.id]`. Here `+` concatenates slices.
-Defaults, valid key projections, index
-combinations, token rules, physical IDs/roles/versions and logical-to-physical compilation belong
-to the service. Like LogStore indexes, ordinary schema fields use encoding/json and their JSON tags;
+Required `fields` and `collectionKeyValues` arrays may be empty.
+
+### Read-only layout keys
+
+`CreateGraphStore` sends the labels, IDs and optional `keyIndexConfigs` for each layout.
+The service derives the following keys for ordinary and CMS stores. The `+` operator concatenates arrays.
+
+| Layout | Collection key (`ck`) | Primary key (`pk`) | Default `routeKey` |
+| --- | --- | --- | --- |
+| Vertex | `label` | `[id]` | `label + [id]` |
+| Edge | `source.label + [label] + target.label` | `[source.id, target.id]` | `source.label + [source.id]` |
+
+Leave `CK`, `PK` and `RouteKey` nil when creating a layout. These fields describe the Get response.
+Marshalling a standalone `GraphStoreBaseSchema` preserves them.
+`GetGraphStoreBaseSchema` exposes the effective keys even for stores with custom layouts.
+Create omits all three keys and rejects a reused schema whose keys differ from these defaults
+before sending a request. This includes CMS stores with ID-only prefix routing.
+To create a store with default keys, build fresh layouts. Keep supplying `collectionKeyValues`
+when creating a collection, including two values per CMS vertex or five per CMS edge.
+
+Like LogStore indexes, ordinary schema fields use encoding/json and their JSON tags;
 missing/null members use native zero/nil values and unknown members are ignored. String-backed enum
 values are preserved. The SDK does not repeat required/nonempty/TTL business checks. BaseSchema only
 adapts graphLayouts, and omitted commonFieldNames uses the service default. Known-field type and integer
@@ -88,8 +102,9 @@ SDK path checks allow safe ASCII characters (including `.`/`@` for collections) 
 The service owns configurable naming limits, the 1000 collection create quota and the 1 MiB
 normalized CollectionSchema JSON array cap (BaseSchema excluded).
 
-Go optional nested objects use pointers. Optional key slices/maps use nil for omission;
-non-nil empty slices/maps encode as []/{}. ListGraphStores Offset/Size use *int; collection pageSize 0 omits it.
+Go optional nested objects use pointers. A nil `KeyIndexConfigs` map is omitted.
+A non-nil empty map encodes as `{}`.
+ListGraphStores Offset/Size use *int; collection pageSize 0 omits it.
 Missing/null nextPageToken means no next page. GetGraphStore returns each shard's ID, status
 (`readwrite` or `readonly`), ordered 128-bit bounds (`inclusiveBeginKey`, `exclusiveEndKey`,
 32 lowercase hex digits each), and nonnegative Unix-second `createTime`. The SDK preserves

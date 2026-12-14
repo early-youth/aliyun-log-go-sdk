@@ -137,18 +137,17 @@ type GraphStoreCollectionSchemaUpdate struct {
 	Fields []GraphStoreFieldSchema `json:"fields"`
 }
 
-// GraphStoreVertexLayout names key fields. Nil CK/PK/RouteKey use server defaults;
-// non-nil empty slices are encoded as [] and are distinct from omitted keys.
+// GraphStoreVertexLayout declares the vertex label and ID fields.
 type GraphStoreVertexLayout struct {
 	// Required ordered vertex label field names.
 	Label []string `json:"label"`
 	// Required vertex ID field name.
 	ID string `json:"id"`
-	// Nil omits the key; an explicit empty list is preserved. Defaults and key rules belong to the service.
+	// Read-only collection key fields from Get. Omitted from Create.
 	CK []string `json:"ck,omitempty"`
-	// Nil omits the key; an explicit empty list is preserved. Defaults and key rules belong to the service.
+	// Read-only primary key fields from Get. Omitted from Create.
 	PK []string `json:"pk,omitempty"`
-	// Nil omits the key; an explicit empty list is preserved. Defaults and key rules belong to the service.
+	// Read-only routing key fields from Get. Omitted from Create.
 	RouteKey []string `json:"routeKey,omitempty"`
 	// Optional typed key index configuration; nil omits the field.
 	KeyIndexConfigs map[string]GraphStoreIndexConfig `json:"keyIndexConfigs,omitempty"`
@@ -157,8 +156,7 @@ type GraphStoreVertexLayout struct {
 // Name is the fixed wire discriminator.
 func (GraphStoreVertexLayout) Name() string { return "vertex" }
 
-// GraphStoreEdgeLayout names the source, label and target fields. Optional keys
-// have the same omitted/empty semantics as GraphStoreVertexLayout.
+// GraphStoreEdgeLayout declares the source, label and target fields.
 type GraphStoreEdgeLayout struct {
 	// Required source field names.
 	Source GraphStoreEndpoint `json:"source"`
@@ -166,11 +164,11 @@ type GraphStoreEdgeLayout struct {
 	Label string `json:"label"`
 	// Required target field names.
 	Target GraphStoreEndpoint `json:"target"`
-	// Nil omits the key; an explicit empty list is preserved. Defaults and key rules belong to the service.
+	// Read-only collection key fields from Get. Omitted from Create.
 	CK []string `json:"ck,omitempty"`
-	// Nil omits the key; an explicit empty list is preserved. Defaults and key rules belong to the service.
+	// Read-only primary key fields from Get. Omitted from Create.
 	PK []string `json:"pk,omitempty"`
-	// Nil omits the key; an explicit empty list is preserved. Defaults and key rules belong to the service.
+	// Read-only routing key fields from Get. Omitted from Create.
 	RouteKey []string `json:"routeKey,omitempty"`
 	// Optional typed key index configuration; nil omits the field.
 	KeyIndexConfigs map[string]GraphStoreIndexConfig `json:"keyIndexConfigs,omitempty"`
