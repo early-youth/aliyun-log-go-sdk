@@ -109,13 +109,15 @@ Missing/null nextPageToken means no next page. GetGraphStore returns each shard'
 (`readwrite` or `readonly`), ordered 128-bit bounds (`inclusiveBeginKey`, `exclusiveEndKey`,
 32 lowercase hex digits each), and nonnegative Unix-second `createTime`. The SDK preserves
 the order of all returned shards, including historical readonly entries. Ordinary response extensions are ignored.
+Get, List and GetBaseSchema omit the internal `storeId`. The SDK does not expose online shard splitting.
 
 ## Creation modes and label components
 
 Set `CreateGraphStoreRequest.CMSMode` and `TimeStateEnable` to pointers to the desired boolean
 values. The SDK sends these as `x-graphstore-cms-mode` and `x-graphstore-time-state-enable`
-request headers. Nil uses the service default. BaseSchema reports `CMSMode`, `TimeStateEnable`
-and `Version` in Get responses. The create body omits these read-only fields.
+request headers. Omit both to use the service default, or set both to the same boolean value.
+BaseSchema reports `CMSMode`, `TimeStateEnable` and `Version` in Get responses.
+The create body omits these read-only fields.
 
 Vertex and endpoint `Label` fields are ordered `[]string` values. Ordinary stores use one
 component. CMS vertices and endpoints use two components, such as
@@ -151,6 +153,7 @@ rows, err := client.GetGraphStoreData(project, storeName, &sls.GetGraphStoreData
 Both write methods return an error. They support NONE, LZ4 (default), Zstd and GZIP (wire
 `deflate`). Each request must have nonempty LogGroups. Every record must have nonzero
 protobuf `Time` and exactly one `__layout__` Content with value `vertex` or `edge`.
+An explicit `__method__` is case-sensitive and accepts `Create`, `Update`, `Delete`, or `Revise`.
 Optional `__active_from__` and `__active_to__` must occur together as decimal uint32
 Unix seconds. Write requests are limited to 100,000 records and 10 MiB for both raw
 input and the HTTP body.
